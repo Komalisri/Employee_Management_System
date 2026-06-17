@@ -1,10 +1,15 @@
 from flask import Flask, render_template, request, redirect, session
-import mysql.connector
+import sqlite3
 from flask_mail import Mail, Message
 
 # Create Flask app FIRST
 app = Flask(__name__)
 app.secret_key = "employee123"
+
+def get_db_connection():
+    conn = sqlite3.connect("employee.db")
+    conn.row_factory = sqlite3.Row
+    return conn
 
 # Mail Configuration
 app.config['MAIL_SERVER'] = 'smtp.gmail.com'
@@ -18,13 +23,7 @@ app.config['MAIL_PASSWORD'] = 'yiqm ruhw tcgs zygq'
 mail = Mail(app)
 
 # Database Connection
-db = mysql.connector.connect(
-    host="localhost",
-    user="root",
-    password="Komali@2004",
-    database="employee_db"
-)
-cursor = db.cursor(buffered=True)
+
 
 # Home Page
 @app.route('/')
@@ -42,14 +41,16 @@ def register():
         email = request.form['email']
         password = request.form['password']
 
-        cursor = db.cursor(buffered=True)
+        
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
         cursor.execute(
-            "INSERT INTO admin(username,email,password) VALUES(%s,%s,%s)",
+            "INSERT INTO admin(username,email,password) VALUES(?,?,?)",
             (username, email, password)
         )
 
-        db.commit()
+        conn.commit()
 
         return redirect('/login')
 
@@ -65,10 +66,11 @@ def login():
         email = request.form['email']
         password = request.form['password']
 
-        cursor = db.cursor(buffered=True)
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
         cursor.execute(
-            "SELECT * FROM admin WHERE email=%s AND password=%s",
+            "SELECT * FROM admin WHERE email=? AND password=?",
             (email, password)
         )
 
@@ -92,7 +94,8 @@ def dashboard():
     if 'admin' not in session:
         return redirect('/login')
 
-    cursor = db.cursor(buffered=True)
+    conn = get_db_connection()
+    cursor = conn.cursor()
     cursor.execute("SELECT COUNT(*) FROM employee")
     total = cursor.fetchone()[0]
 
@@ -116,18 +119,19 @@ def add_employee():
         department = request.form['department']
         salary = request.form['salary']
 
-        cursor = db.cursor(buffered=True)
+        conn = get_db_connection()
+        cursor = conn.cursor()
 
         cursor.execute(
             """
             INSERT INTO employee
             (name,email,department,salary)
-            VALUES(%s,%s,%s,%s)
+            VALUES(?,?,?,?)
             """,
             (name, email, department, salary)
         )
 
-        db.commit()
+        conn.commit()
 
         return redirect('/view_employee')
 
@@ -143,14 +147,16 @@ def view_employee():
 
     search = request.args.get('search', '')
 
-    cur = db.cursor(buffered=True)
+    conn = get_db_connection()
+    cur = conn.cursor()
 
     if search:
         cur.execute("""
             SELECT * FROM employee
-            WHERE name LIKE %s
-            OR email LIKE %s
-            OR department LIKE %s
+            WHERE name LIKE ?
+
+            OR email LIKE ?
+            OR department LIKE ?
         """, (f"%{search}%", f"%{search}%", f"%{search}%"))
     else:
         cur.execute("SELECT * FROM employee")
@@ -167,7 +173,8 @@ def edit(id):
     if 'admin' not in session:
         return redirect('/login')
 
-    cursor = db.cursor(buffered=True)
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
     if request.method == 'POST':
 
@@ -179,18 +186,18 @@ def edit(id):
         cursor.execute(
             """
             UPDATE employee
-            SET name=%s,email=%s,department=%s,salary=%s
-            WHERE id=%s
+            SET name=?,email=?,department=?,salary=?
+            WHERE id=?
             """,
             (name, email, department, salary, id)
         )
 
-        db.commit()
+        conn.commit()
 
         return redirect('/view_employee')
 
     cursor.execute(
-        "SELECT * FROM employee WHERE id=%s",
+        "SELECT * FROM employee WHERE id=?",
         (id,)
     )
 
@@ -208,14 +215,15 @@ def delete(id):
     if 'admin' not in session:
         return redirect('/login')
 
-    cursor = db.cursor(buffered=True)
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
     cursor.execute(
-        "DELETE FROM employee WHERE id=%s",
+        "DELETE FROM employee WHERE id=?",
         (id,)
     )
 
-    db.commit()
+    conn.commit()
 
     return redirect('/view_employee')
 
@@ -250,13 +258,14 @@ def reset_password(email):
 
         new_password = request.form['password']
 
-        cursor = db.cursor(buffered=True)
+        conn = get_db_connection()
+        cursor = conn.cursor()
         cursor.execute(
-            "UPDATE admin SET password=%s WHERE email=%s",
+            "UPDATE admin SET password=? WHERE email=?",
             (new_password, email)
         )
 
-        db.commit()
+        conn.commit()
 
         return redirect('/login')
 
@@ -275,10 +284,11 @@ def send_reset_link():
 
     email = request.form['email']
 
-    cursor = db.cursor(buffered=True)
+    conn = get_db_connection()
+    cursor = conn.cursor()
 
     cursor.execute(
-        "SELECT * FROM admin WHERE email=%s",
+        "SELECT * FROM admin WHERE email=?",
         (email,)
     )
 
